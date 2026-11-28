@@ -152,13 +152,22 @@ def test_credential_pool_key_is_used_without_environment_key(openrouter, monkeyp
     assert calls[0].headers["authorization"] == "Bearer sk-or-pool"
 
 
-def test_slow_openrouter_answer_times_out_with_explanation(monkeypatch):
-    def handler(request):
-        raise httpx.ReadTimeout("timed out", request=request)
+def test_slow_openrouter_answer_times_out_despite_keepalive(monkeypatch):
+    class KeepAlive(httpx.AsyncByteStream):
+        """OpenRouter's behaviour while the model works: 200 headers, then whitespace forever."""
 
+        async def __aiter__(self):
+            while True:
+                yield b"\n"
+                await asyncio.sleep(0.02)
+
+    async def handler(request):
+        return httpx.Response(200, stream=KeepAlive())
+
+    monkeypatch.setattr(plugin, "_OPENROUTER_DEADLINE_S", 0.2)
     monkeypatch.setattr(plugin, "_openrouter_client", lambda: httpx.AsyncClient(transport=httpx.MockTransport(handler)))
     assert call({"source": YOUTUBE, "prompt": "?"}) == {
-        "error": "OpenRouter did not answer within 400 s; try a shorter clip or a more targeted prompt"
+        "error": "OpenRouter did not answer within 0.2 s; try a shorter clip or a more targeted prompt"
     }
 
 

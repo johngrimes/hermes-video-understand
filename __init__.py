@@ -19,10 +19,12 @@ logger = logging.getLogger(__name__)
 
 TOOL_NAME = "video_understand"
 
-# Responses arrive only once the model has watched the video. Stay just under Hermes's default
-# per-call tool deadline (420 s, `timeouts.tools.sequential_call`) so a slow call is cancelled
-# here with a clear error instead of running on, and spending credit, after Hermes gives up.
-_OPENROUTER_TIMEOUT = httpx.Timeout(400.0, connect=30.0)
+# Responses arrive only once the model has watched the video, and OpenRouter keeps the connection
+# alive with whitespace meanwhile, so httpx's per-read timeout never fires. Bound the whole call
+# instead, just under Hermes's default tool deadline (420 s), so a slow call is cancelled here
+# with a clear error instead of running on, and spending credit, after Hermes gives up.
+_OPENROUTER_DEADLINE_S = 400.0
+_OPENROUTER_TIMEOUT = httpx.Timeout(_OPENROUTER_DEADLINE_S, connect=30.0)
 _DOWNLOAD_TIMEOUT = httpx.Timeout(60.0, connect=15.0)
 
 SCHEMA = {
@@ -151,10 +153,11 @@ async def _analyse(args: dict, default_model: str) -> dict:
     headers = {"Authorization": f"Bearer {api_key}", "User-Agent": hermes_user_agent()}
     async with _openrouter_client() as client:
         try:
-            response = await client.post(openrouter.ENDPOINT, json=body, headers=headers)
-        except httpx.ReadTimeout:
+            async with asyncio.timeout(_OPENROUTER_DEADLINE_S):
+                response = await client.post(openrouter.ENDPOINT, json=body, headers=headers)
+        except (TimeoutError, httpx.ReadTimeout):
             raise TimeoutError(
-                f"OpenRouter did not answer within {_OPENROUTER_TIMEOUT.read:.0f} s; "
+                f"OpenRouter did not answer within {_OPENROUTER_DEADLINE_S:g} s; "
                 "try a shorter clip or a more targeted prompt"
             ) from None
     analysis = openrouter.parse_response(response.status_code, response.text)
