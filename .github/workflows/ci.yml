@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: Lint and unit tests (Python 3.11, no Hermes)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - run: pip install pytest httpx ruff
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: pytest
+
+  hermes:
+    name: Hermes integration and plugin validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+      - run: uv venv --python 3.13
+      - run: uv pip install "hermes-agent @ git+https://github.com/NousResearch/hermes-agent" pytest
+      - run: .venv/bin/pytest
+        env:
+          REQUIRE_HERMES: "1"
+      - name: hermes plugins validate
+        run: HERMES_HOME="$(mktemp -d)" .venv/bin/hermes plugins validate .
+      - name: hermes plugins doctor
+        run: HERMES_HOME="$(mktemp -d)" .venv/bin/hermes plugins doctor . --ci

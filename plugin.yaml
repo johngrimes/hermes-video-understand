@@ -1,0 +1,21 @@
+name: video-understand
+version: 0.1.0
+description: "Ask Gemini (or any OpenRouter video model) about YouTube links, direct video URLs and local video files"
+author: John Grimes
+manifest_version: 2
+license: MIT
+homepage: https://github.com/johngrimes/hermes-video-understand
+tags: [video, youtube, gemini, openrouter]
+provides_tools:
+  - video_understand
+optional_env:
+  - name: OPENROUTER_API_KEY
+    description: "OpenRouter API key; not needed if you added one with `hermes auth add openrouter`"
+    url: https://openrouter.ai/settings/keys
+    secret: true
+config_schema:
+  default_model:
+    type: str
+    default: "~google/gemini-flash-latest"
+    label: Default model
+    description: "OpenRouter model with video input, used when the agent doesn't name one"
