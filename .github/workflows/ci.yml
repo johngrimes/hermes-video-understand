@@ -24,13 +24,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
-      - run: uv venv --python 3.13
-      - run: uv pip install "hermes-agent @ git+https://github.com/NousResearch/hermes-agent" pytest
-      - run: .venv/bin/pytest
+      - uses: astral-sh/setup-uv@v10.4.0
+      # Hermes refuses wheel builds outside Nix and pins its dependencies for Python 3.14, so
+      # use its own locked environment. Clone outside the plugin checkout so validate's
+      # security scan only sees the plugin.
+      - name: Install Hermes Agent (main)
+        run: |
+          git clone --depth 1 https://github.com/NousResearch/hermes-agent "$RUNNER_TEMP/hermes-agent"
+          (cd "$RUNNER_TEMP/hermes-agent" && uv sync --locked --python 3.14)
+          uv pip install --python "$RUNNER_TEMP/hermes-agent/.venv/bin/python" pytest
+          echo "$RUNNER_TEMP/hermes-agent/.venv/bin" >> "$GITHUB_PATH"
+      - run: python -m pytest
         env:
           REQUIRE_HERMES: "1"
       - name: hermes plugins validate
-        run: HERMES_HOME="$(mktemp -d)" .venv/bin/hermes plugins validate .
+        run: HERMES_HOME="$(mktemp -d)" hermes plugins validate .
       - name: hermes plugins doctor
-        run: HERMES_HOME="$(mktemp -d)" .venv/bin/hermes plugins doctor . --ci
+        run: HERMES_HOME="$(mktemp -d)" hermes plugins doctor . --ci

@@ -129,6 +129,39 @@ def test_missing_credential_is_explained(openrouter, monkeypatch):
     assert plugin.has_openrouter_credential() is False
 
 
+def test_credential_pool_key_is_used_without_environment_key(openrouter, monkeypatch):
+    # Hermes ingests OPENROUTER_API_KEY into the pool itself, so ordering between the two is
+    # the pool's business; what the plugin must do is find a key that lives only in the pool.
+    from agent.credential_pool import AUTH_TYPE_API_KEY, PooledCredential, load_pool
+
+    calls, _ = openrouter
+    monkeypatch.delenv("OPENROUTER_API_KEY")
+    load_pool("openrouter").add_entry(
+        PooledCredential(
+            provider="openrouter",
+            id="pool1",
+            label="pool",
+            auth_type=AUTH_TYPE_API_KEY,
+            priority=0,
+            source="manual",
+            access_token="sk-or-pool",
+        )
+    )
+    assert plugin.has_openrouter_credential() is True
+    call({"source": YOUTUBE, "prompt": "?"})
+    assert calls[0].headers["authorization"] == "Bearer sk-or-pool"
+
+
+def test_slow_openrouter_answer_times_out_with_explanation(monkeypatch):
+    def handler(request):
+        raise httpx.ReadTimeout("timed out", request=request)
+
+    monkeypatch.setattr(plugin, "_openrouter_client", lambda: httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    assert call({"source": YOUTUBE, "prompt": "?"}) == {
+        "error": "OpenRouter did not answer within 400 s; try a shorter clip or a more targeted prompt"
+    }
+
+
 @pytest.mark.parametrize(
     ("args", "message"),
     [

@@ -19,9 +19,10 @@ logger = logging.getLogger(__name__)
 
 TOOL_NAME = "video_understand"
 
-# Responses arrive only once the model has watched the video; agentic processing of a
-# long video can take minutes.
-_OPENROUTER_TIMEOUT = httpx.Timeout(600.0, connect=30.0)
+# Responses arrive only once the model has watched the video. Stay just under Hermes's default
+# per-call tool deadline (420 s, `timeouts.tools.sequential_call`) so a slow call is cancelled
+# here with a clear error instead of running on, and spending credit, after Hermes gives up.
+_OPENROUTER_TIMEOUT = httpx.Timeout(400.0, connect=30.0)
 _DOWNLOAD_TIMEOUT = httpx.Timeout(60.0, connect=15.0)
 
 SCHEMA = {
@@ -149,7 +150,13 @@ async def _analyse(args: dict, default_model: str) -> dict:
 
     headers = {"Authorization": f"Bearer {api_key}", "User-Agent": hermes_user_agent()}
     async with _openrouter_client() as client:
-        response = await client.post(openrouter.ENDPOINT, json=body, headers=headers)
+        try:
+            response = await client.post(openrouter.ENDPOINT, json=body, headers=headers)
+        except httpx.ReadTimeout:
+            raise TimeoutError(
+                f"OpenRouter did not answer within {_OPENROUTER_TIMEOUT.read:.0f} s; "
+                "try a shorter clip or a more targeted prompt"
+            ) from None
     analysis = openrouter.parse_response(response.status_code, response.text)
 
     result = {"analysis": analysis.text, "model": analysis.model or model, "source": youtube or src}

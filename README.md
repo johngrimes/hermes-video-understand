@@ -96,6 +96,9 @@ hermes config set plugins.entries.video-understand.settings.default_model google
   upload about a third larger than the file. Very large videos may be rejected by OpenRouter
   or the provider; trim or compress them first.
 - Each call costs OpenRouter credit. The cost and token counts are in the tool result.
+- A call gives up after 400 seconds without an answer, just inside Hermes's default
+  per-call tool deadline (`timeouts.tools.sequential_call`, 420 seconds). Very long videos
+  may need trimming or a more targeted prompt.
 
 ## Development
 
